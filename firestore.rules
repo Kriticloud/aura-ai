@@ -1,0 +1,81 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Default Deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitives & Helpers ---
+    function isSignedIn() { return request.auth != null; }
+    function isOwner(userId) { return isSignedIn() && request.auth.uid == userId; }
+    function isValidId(id) { return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    
+    // Email verification check (can be toggled depending on needs)
+    function isVerified() { return isSignedIn() && request.auth.token.email_verified == true; }
+
+    // --- Lead Helpers ---
+    function isValidLead(data) {
+      return data.businessName is string && data.businessName.size() <= 200 &&
+             data.ownerId == request.auth.uid &&
+             data.status in ['new', 'analyzing', 'ready', 'sent', 'replied', 'rejected'] &&
+             (data.get('website', '') is string && data.get('website', '').size() <= 500);
+    }
+
+    match /leads/{leadId} {
+      // 8. Secure List Queries: Force query by ownerId
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      
+      allow get: if isSignedIn() && isValidId(leadId) && resource.data.ownerId == request.auth.uid;
+
+      allow create: if isSignedIn() && 
+                      isValidId(leadId) && 
+                      isValidLead(incoming()) &&
+                      incoming().createdAt == request.time;
+
+      allow update: if isSignedIn() && 
+                      isValidId(leadId) && 
+                      isOwner(existing().ownerId) &&
+                      isValidLead(incoming()) &&
+                      incoming().ownerId == existing().ownerId &&
+                      incoming().createdAt == existing().createdAt &&
+                      incoming().updatedAt == request.time &&
+                      // Action logic for specific field changes
+                      (
+                        // Case 1: Status update
+                        (incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+                        // Case 2: Analysis results
+                        (incoming().diff(existing()).affectedKeys().hasOnly(['analysis', 'scores', 'status', 'updatedAt', 'industry'])) ||
+                        // Case 3: General info
+                        (incoming().diff(existing()).affectedKeys().hasOnly(['businessName', 'website', 'contactName', 'updatedAt']))
+                      );
+
+      allow delete: if isSignedIn() && isOwner(existing().ownerId);
+
+      // --- Messages Subcollection ---
+      match /messages/{messageId} {
+        function isValidMessage(data) {
+          return data.leadId == leadId &&
+                 data.channel in ['email', 'whatsapp', 'linkedin', 'instagram'] &&
+                 data.content is string && data.content.size() <= 5000;
+        }
+
+        allow list: if isSignedIn() && get(/databases/$(database)/documents/leads/$(leadId)).data.ownerId == request.auth.uid;
+        
+        allow get: if isSignedIn() && 
+                     isValidId(messageId) && 
+                     get(/databases/$(database)/documents/leads/$(leadId)).data.ownerId == request.auth.uid;
+
+        allow create: if isSignedIn() && 
+                        isValidId(messageId) && 
+                        isValidMessage(incoming()) &&
+                        get(/databases/$(database)/documents/leads/$(leadId)).data.ownerId == request.auth.uid &&
+                        incoming().createdAt == request.time;
+
+        allow update, delete: if false; // Messages are immutable for now once sent/generated
+      }
+    }
+  }
+}

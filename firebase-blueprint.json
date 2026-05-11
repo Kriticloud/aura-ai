@@ -1,0 +1,70 @@
+{
+  "entities": {
+    "Lead": {
+      "title": "Lead",
+      "description": "A business lead for outreach",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "businessName": { "type": "string" },
+        "website": { "type": "string", "format": "uri" },
+        "domain": { "type": "string" },
+        "industry": { "type": "string" },
+        "status": { "type": "string", "enum": ["new", "analyzing", "ready", "sent", "replied", "rejected"] },
+        "contactName": { "type": "string" },
+        "scores": {
+          "type": "object",
+          "properties": {
+            "quality": { "type": "number" },
+            "conversion": { "type": "number" },
+            "budget": { "type": "number" },
+            "urgency": { "type": "number" },
+            "branding": { "type": "number" },
+            "website": { "type": "number" }
+          }
+        },
+        "analysis": {
+          "type": "object",
+          "properties": {
+            "summary": { "type": "string" },
+            "strengths": { "type": "array", "items": { "type": "string" } },
+            "weaknesses": { "type": "array", "items": { "type": "string" } },
+            "opportunities": { "type": "array", "items": { "type": "string" } },
+            "brandingNotes": { "type": "string" },
+            "uxNotes": { "type": "string" }
+          }
+        },
+        "ownerId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["businessName", "ownerId", "status"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "A generated outreach message",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "leadId": { "type": "string" },
+        "channel": { "type": "string", "enum": ["email", "whatsapp", "linkedin", "instagram"] },
+        "content": { "type": "string" },
+        "subject": { "type": "string" },
+        "type": { "type": "string", "enum": ["initial", "followup_1", "followup_2", "final"] },
+        "status": { "type": "string", "enum": ["draft", "sent"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["leadId", "channel", "content"]
+    }
+  },
+  "firestore": {
+    "leads": {
+      "schema": "Lead",
+      "description": "Collection of business leads"
+    },
+    "leads/{leadId}/messages": {
+      "schema": "Message",
+      "description": "Messages generated for a specific lead"
+    }
+  }
+}
